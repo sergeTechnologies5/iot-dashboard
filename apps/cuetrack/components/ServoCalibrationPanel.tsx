@@ -137,7 +137,7 @@ export function ServoCalibrationPanel({ b }: { b: Billiard }) {
           <div className="servo-times">
             <div className="field">
               <label htmlFor="servo-hold">Open time <span className="faint">{(cfg.holdMs / 1000).toFixed(1)} s</span></label>
-              <input id="servo-hold" type="range" min={200} max={5000} step={100} value={cfg.holdMs} onChange={(e) => set('holdMs', Number(e.target.value))} className="servo-range" />
+              <input id="servo-hold" type="range" min={200} max={20000} step={100} value={cfg.holdMs} onChange={(e) => set('holdMs', Number(e.target.value))} className="servo-range" />
             </div>
             <div className="field">
               <label htmlFor="servo-move">Travel time <span className="faint">{cfg.moveMs} ms</span></label>
