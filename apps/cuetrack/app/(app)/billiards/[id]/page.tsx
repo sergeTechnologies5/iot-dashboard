@@ -26,7 +26,7 @@ const STATUS_COLOR = { IN_PLAY: 'var(--felt-2)', IDLE: 'var(--text-2)', OFFLINE:
 
 export default function BilliardDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { user, billiards, payments, activity, now, can, adminOf, companyName, releaseBalls, endGame, loadBilliardGames, loadPricingRules } = useStore();
+  const { user, billiards, payments, activity, now, can, adminOf, companyName, releaseBalls, endGame, loadBilliardGames, loadPricingRules, renameBilliard } = useStore();
   const b = billiards.find((x) => x.id === id);
   const [tab, setTab] = useState<Tab>('overview');
   const [mode, setMode] = useState<'ALL' | PayMode>('ALL');
@@ -34,6 +34,9 @@ export default function BilliardDetail({ params }: { params: Promise<{ id: strin
   const [confirmLock, setConfirmLock] = useState(false);
   const [qr, setQr] = useState(false);
   const [freeReq, setFreeReq] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     loadBilliardGames(id);
@@ -79,7 +82,42 @@ export default function BilliardDetail({ params }: { params: Promise<{ id: strin
           <Icon name="chevronRight" size={13} />
           <span>{companyName(b.companyId)}</span>
           <Icon name="chevronRight" size={13} />
-          <span style={{ color: 'var(--text)' }}>{b.name}</span>
+          {editing ? (
+            <form
+              style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (draft.trim() === b.name) return setEditing(false);
+                setSaving(true);
+                const ok = await renameBilliard(b.id, draft);
+                setSaving(false);
+                if (ok) setEditing(false);
+              }}
+            >
+              <input
+                id="rename-table-input"
+                className="input"
+                autoFocus
+                maxLength={40}
+                value={draft}
+                disabled={saving}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && setEditing(false)}
+                style={{ height: 30, width: 200 }}
+              />
+              <button id="rename-table-save" type="submit" className="btn primary sm" disabled={saving || !draft.trim()}>{saving ? 'Saving…' : 'Save'}</button>
+              <button id="rename-table-cancel" type="button" className="btn sm" disabled={saving} onClick={() => setEditing(false)}>Cancel</button>
+            </form>
+          ) : (
+            <>
+              <span style={{ color: 'var(--text)' }}>{b.name}</span>
+              {can('BILLIARD_CREATE') && (
+                <button id="rename-table-btn" className="link-btn" title="Rename table" onClick={() => { setDraft(b.name); setEditing(true); }}>
+                  ✏️ Rename
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
 

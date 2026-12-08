@@ -96,6 +96,7 @@ interface Store {
   pingBilliard: (id: string) => Promise<PingResult>;
   /** link (or unlink with '') the controller's MQTT id */
   linkDevice: (id: string, deviceId: string, onError?: (msg: string) => void) => Promise<boolean>;
+  renameBilliard: (id: string, name: string, onError?: (msg: string) => void) => Promise<boolean>;
   /** Super Admin: save the ball-release servo calibration (pushed to the controller) */
   saveServoConfig: (id: string, cfg: ServoConfig, onError?: (msg: string) => void) => Promise<boolean>;
   /** Super Admin: calibration move without using a credit */
@@ -1001,6 +1002,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [toast],
   );
 
+  const renameBilliard = useCallback(
+    async (id: string, name: string, onError?: (msg: string) => void) => {
+      const v = name.trim().replace(/\s+/g, ' ');
+      try {
+        if (!v || v.length > 40) throw new Error('Name must be 1–40 characters');
+        if (API) {
+          const b = await api.put<Billiard>(`/billiards/${id}/name`, { name: v });
+          setBilliards((x) => upsert(x, normBilliard(b)));
+        } else {
+          const me = liveRef.current.billiards.find((x) => x.id === id);
+          const dup = liveRef.current.billiards.find((x) => x.id !== id && x.companyId === me?.companyId && x.name.toLowerCase() === v.toLowerCase());
+          if (dup) throw new Error(`A table named "${v}" already exists`);
+          setBilliards((x) => x.map((y) => (y.id === id ? { ...y, name: v } : y)));
+        }
+        toast({ tone: 'success', title: 'Table renamed', detail: v });
+        return true;
+      } catch (e) {
+        const m = e instanceof Error ? e.message : String(e);
+        onError?.(m);
+        toast({ tone: 'danger', title: 'Could not rename table', detail: m });
+        return false;
+      }
+    },
+    [toast],
+  );
+
   const inviteUser = useCallback(
     async (input: { name: string; email: string; role: User['role']; companyId?: string }): Promise<InviteCredentials | null> => {
       if (API) {
@@ -1573,6 +1600,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     patchBilliardsLocal,
     pingBilliard,
     linkDevice,
+    renameBilliard,
     saveServoConfig,
     servoTest,
     games: scopedGames,
