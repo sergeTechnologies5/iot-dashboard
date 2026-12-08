@@ -78,14 +78,17 @@ export function ServoCalibrationPanel({ b }: { b: Billiard }) {
   const set = <K extends keyof ServoConfig>(k: K, v: ServoConfig[K]) => setCfg((c) => ({ ...c, [k]: v }));
   const dirty = JSON.stringify(cfg) !== JSON.stringify(saved);
   const tooClose = Math.abs(cfg.openAngle - cfg.restAngle) < 10;
-  const total = cfg.moveMs * 2 + cfg.holdMs;
+  const speed = cfg.speedDps ?? 0;
+  // time for one sweep between rest and open at the chosen speed (0 = full speed: no ramp)
+  const sweepMs = speed > 0 ? Math.round((Math.abs(cfg.openAngle - cfg.restAngle) / speed) * 1000) : 0;
+  const total = cfg.moveMs * 2 + cfg.holdMs + sweepMs * 2;
 
   const move = async (label: string, action: 'OPEN' | 'REST' | 'ANGLE', angle?: number) => {
     setBusy(label);
     // a test uses the saved calibration on the device, so save first when changed
     if (dirty && !tooClose && !(await saveServoConfig(b.id, cfg, setErr))) { setBusy(null); return; }
     if (await servoTest(b.id, action, angle)) setLive(action === 'OPEN' ? cfg.openAngle : action === 'REST' ? cfg.restAngle : angle ?? null);
-    setTimeout(() => setLive(action === 'OPEN' ? cfg.restAngle : null), action === 'OPEN' ? cfg.moveMs + cfg.holdMs : 1500);
+    setTimeout(() => setLive(action === 'OPEN' ? cfg.restAngle : null), action === 'OPEN' ? cfg.moveMs + cfg.holdMs + sweepMs : 1500 + sweepMs);
     setBusy(null);
   };
   const save = async () => {
@@ -121,9 +124,9 @@ export function ServoCalibrationPanel({ b }: { b: Billiard }) {
           </div>
           {/* timeline of one release */}
           <div className="servo-timeline" title={`Total ${(total / 1000).toFixed(1)} s`}>
-            <span className="seg move" style={{ flex: cfg.moveMs }}>open</span>
+            <span className="seg move" style={{ flex: cfg.moveMs + sweepMs }}>open</span>
             <span className="seg hold" style={{ flex: cfg.holdMs }}>held {(cfg.holdMs / 1000).toFixed(1)}s</span>
-            <span className="seg move" style={{ flex: cfg.moveMs }}>close</span>
+            <span className="seg move" style={{ flex: cfg.moveMs + sweepMs }}>close</span>
           </div>
           <div className="faint" style={{ fontSize: 11, textAlign: 'center' }}>One release ≈ {(total / 1000).toFixed(1)} s</div>
         </div>
@@ -139,6 +142,14 @@ export function ServoCalibrationPanel({ b }: { b: Billiard }) {
             <div className="field">
               <label htmlFor="servo-move">Travel time <span className="faint">{cfg.moveMs} ms</span></label>
               <input id="servo-move" type="range" min={100} max={2000} step={50} value={cfg.moveMs} onChange={(e) => set('moveMs', Number(e.target.value))} className="servo-range" />
+            </div>
+            <div className="field">
+              <label htmlFor="servo-speed">
+                Gate speed{' '}
+                <span className="faint">{speed === 0 ? 'Full speed' : `${speed}°/s · ${(sweepMs / 1000).toFixed(1)} s per swing`}</span>
+              </label>
+              {/* right = faster; the far-right stop (370) means full speed (0 = jump straight to the angle) */}
+              <input id="servo-speed" type="range" min={10} max={370} step={10} value={speed === 0 ? 370 : speed} onChange={(e) => { const v = Number(e.target.value); set('speedDps', v >= 370 ? 0 : v); }} className="servo-range" aria-valuetext={speed === 0 ? 'Full speed' : `${speed} degrees per second`} />
             </div>
           </div>
           {tooClose && <span className="field-error">Open and rest must differ by at least 10°</span>}

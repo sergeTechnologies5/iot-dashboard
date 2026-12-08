@@ -120,7 +120,7 @@ export default function HardwareSettingsPage() {
       </div>
 
       {sel && (
-        <ServoCalibrationPanel key={`servo-${sel.id}-${sel.servo?.restAngle}-${sel.servo?.openAngle}-${sel.servo?.holdMs}-${sel.servo?.moveMs}`} b={sel} />
+        <ServoCalibrationPanel key={`servo-${sel.id}-${sel.servo?.restAngle}-${sel.servo?.openAngle}-${sel.servo?.holdMs}-${sel.servo?.moveMs}-${sel.servo?.speedDps}`} b={sel} />
       )}
     </>
   );

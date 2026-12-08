@@ -228,7 +228,7 @@ export default function BilliardDetail({ params }: { params: Promise<{ id: strin
         </div>
       )}
       {tab === 'device' && user?.role === 'SUPER_ADMIN' && (
-        <ServoCalibrationPanel key={`servo-${b.id}-${b.servo?.restAngle}-${b.servo?.openAngle}-${b.servo?.holdMs}-${b.servo?.moveMs}`} b={b} />
+        <ServoCalibrationPanel key={`servo-${b.id}-${b.servo?.restAngle}-${b.servo?.openAngle}-${b.servo?.holdMs}-${b.servo?.moveMs}-${b.servo?.speedDps}`} b={b} />
       )}
 
       {drawer && <RecordPaymentDrawer billiardId={b.id} onClose={() => setDrawer(false)} />}

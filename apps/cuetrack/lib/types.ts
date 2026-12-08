@@ -157,9 +157,11 @@ export interface ServoConfig {
   holdMs: number;
   /** travel time per move (ms) */
   moveMs: number;
+  /** gate sweep speed in degrees per second; 0 / missing = full speed */
+  speedDps?: number;
 }
 
-export const DEFAULT_SERVO: ServoConfig = { restAngle: 90, openAngle: 180, holdMs: 1500, moveMs: 600 };
+export const DEFAULT_SERVO: ServoConfig = { restAngle: 90, openAngle: 180, holdMs: 1500, moveMs: 600, speedDps: 0 };
 
 export interface PingResult {
   reachable: boolean;
