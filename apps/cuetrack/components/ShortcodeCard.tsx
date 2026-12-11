@@ -31,6 +31,8 @@ interface Form {
   consumerSecret: string;
   passkey: string;
   callbackBaseUrl: string;
+  /** Till only: number customers pay into when `shortcode` is the Store / Head Office number */
+  tillNumber: string;
 }
 
 /** Multi-select dropdown for branches (Paybill). */
@@ -89,6 +91,7 @@ export function ShortcodeCard({ companyId, credId, onDone }: { companyId: string
       links: Object.fromEntries(linked.map((b) => [b.id, b.accountRef ?? ''])),
       consumerKey: '', consumerSecret: '', passkey: '',
       callbackBaseUrl: c?.callbackBaseUrl ?? '',
+      tillNumber: c?.tillNumber ?? '',
     };
   };
   const [form, setForm] = useState<Form>(fromStored);
@@ -136,7 +139,8 @@ export function ShortcodeCard({ companyId, credId, onDone }: { companyId: string
 
   // ----- validation -----
   const problems: string[] = [];
-  if (!/^\d{5,7}$/.test(form.shortcode.trim())) problems.push(`Enter a ${isTill ? 'Till' : 'business'} number (5–7 digits)`);
+  if (!/^\d{5,7}$/.test(form.shortcode.trim())) problems.push(`Enter a ${isTill ? 'Store' : 'business'} number (5–7 digits)`);
+  if (isTill && form.tillNumber.trim() && !/^\d{5,7}$/.test(form.tillNumber.trim())) problems.push('Till number must be 5–7 digits');
   if (form.branchIds.length === 0) problems.push(isTill ? 'Choose a branch' : 'Choose at least one branch');
   if (isTill && linkedIds.length > 1) problems.push('A Till serves only one table');
   const refErr: Record<string, string> = {};
@@ -160,6 +164,7 @@ export function ShortcodeCard({ companyId, credId, onDone }: { companyId: string
     const input: CredentialInput = {
       label: form.label, shortcode: form.shortcode, shortcodeType: form.shortcodeType, environment: form.environment, branchIds: form.branchIds,
       consumerKey: form.consumerKey, consumerSecret: form.consumerSecret, passkey: form.passkey, callbackBaseUrl: form.callbackBaseUrl,
+      tillNumber: isTill ? form.tillNumber : '',
     };
     try {
       if (!c) {
@@ -219,7 +224,7 @@ export function ShortcodeCard({ companyId, credId, onDone }: { companyId: string
           <span className={`sc-type ${c.shortcodeType === 'TILL' ? 'till' : ''}`}>{c.shortcodeType === 'TILL' ? 'Till' : 'Paybill'}</span>
           <div className="sc-title">
             <h3>{c.label || `${c.shortcodeType === 'TILL' ? 'Till' : 'Paybill'} ${c.shortcode}`}</h3>
-            <div className="faint mono">{c.shortcode}{c.environment === 'SANDBOX' ? ' · sandbox' : ''}</div>
+            <div className="faint mono">{c.shortcodeType === 'TILL' && c.tillNumber ? `Till ${c.tillNumber} · Store ${c.shortcode}` : c.shortcode}{c.environment === 'SANDBOX' ? ' · sandbox' : ''}</div>
           </div>
           <div className="sc-pills">
             <span className={`pill ${keysOk ? 'pill-felt' : 'pill-amber'}`} title="Daraja API keys">{keysOk ? <Icon name="check" size={11} strokeWidth={3} /> : '!'} Keys</span>
@@ -267,9 +272,15 @@ export function ShortcodeCard({ companyId, credId, onDone }: { companyId: string
               </select>
             </div>
             <div className="field">
-              <label htmlFor={`sc-number-${uid}`}>{isTill ? 'Till number' : 'Business number'}</label>
-              <input id={`sc-number-${uid}`} className="input mono" inputMode="numeric" maxLength={7} placeholder={isTill ? 'e.g. 5091127' : 'e.g. 522533'} value={form.shortcode} disabled={!editable} onChange={(e) => set('shortcode', e.target.value.replace(/\D/g, ''))} />
+              <label htmlFor={`sc-number-${uid}`}>{isTill ? 'Store number' : 'Business number'}{isTill && <span className="faint"> (Head Office / BusinessShortCode)</span>}</label>
+              <input id={`sc-number-${uid}`} className="input mono" inputMode="numeric" maxLength={7} placeholder={isTill ? 'e.g. 4211877' : 'e.g. 522533'} value={form.shortcode} disabled={!editable} onChange={(e) => set('shortcode', e.target.value.replace(/\D/g, ''))} />
             </div>
+            {isTill && (
+              <div className="field">
+                <label htmlFor={`sc-till-${uid}`}>Till number <span className="faint">(customers pay here)</span></label>
+                <input id={`sc-till-${uid}`} className="input mono" inputMode="numeric" maxLength={7} placeholder="e.g. 4934999 — blank if same as store" value={form.tillNumber} disabled={!editable} onChange={(e) => set('tillNumber', e.target.value.replace(/\D/g, ''))} />
+              </div>
+            )}
             <div className="field">
               <label htmlFor={`sc-label-${uid}`}>Name <span className="faint">(optional)</span></label>
               <input id={`sc-label-${uid}`} className="input" placeholder={isTill ? 'e.g. Bar Till' : 'e.g. Main Paybill'} value={form.label} disabled={!editable} onChange={(e) => set('label', e.target.value)} />
@@ -329,7 +340,7 @@ export function ShortcodeCard({ companyId, credId, onDone }: { companyId: string
                 </div>
               </div>
               <div className="sc-preview">
-                <Icon name="phone" size={14} /> Customer pays: <b>Lipa na M-Pesa → Buy Goods → Till no. <span className="mono">{form.shortcode || '…'}</span></b>
+                <Icon name="phone" size={14} /> Customer pays: <b>Lipa na M-Pesa → Buy Goods → Till no. <span className="mono">{form.tillNumber || form.shortcode || '…'}</span></b>
               </div>
               <div className="hint">This Till serves only {linkedIds[0] ? companyTables.find((b) => b.id === linkedIds[0])?.name : 'one table'} — no account number needed.</div>
             </>

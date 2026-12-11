@@ -350,6 +350,8 @@ export interface MpesaCredential {
   configured: boolean;
   shortcode: string | null;
   shortcodeType: ShortcodeType;
+  /** Buy Goods: Till Number (STK PartyB) when shortcode is the Store number; null = same as shortcode */
+  tillNumber?: string | null;
   environment: MpesaEnvironment;
   hasConsumerKey: boolean;
   hasConsumerSecret: boolean;

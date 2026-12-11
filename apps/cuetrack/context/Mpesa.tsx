@@ -21,6 +21,8 @@ export interface CredentialInput {
   consumerSecret?: string;
   passkey?: string;
   callbackBaseUrl?: string;
+  /** Till only: Till Number (STK PartyB) when shortcode is the Store number; blank = same as shortcode */
+  tillNumber?: string;
   label?: string;
   branchIds?: string[];
   /** create only: tables to link immediately */
@@ -104,6 +106,7 @@ const normCred = (c: Partial<MpesaCredential> & { companyId: string }): MpesaCre
   configured: !!c.configured,
   shortcode: c.shortcode ?? null,
   shortcodeType: c.shortcodeType ?? 'PAYBILL',
+  tillNumber: c.tillNumber ?? null,
   environment: c.environment ?? 'SANDBOX',
   hasConsumerKey: !!c.hasConsumerKey,
   hasConsumerSecret: !!c.hasConsumerSecret,
@@ -304,6 +307,7 @@ export function MpesaProvider({ children }: { children: ReactNode }) {
     for (const k of ['consumerKey', 'consumerSecret', 'passkey'] as const) if (input[k]?.trim()) body[k] = input[k]!.trim();
     // always sent: blank clears the override (platform default host)
     if (input.callbackBaseUrl !== undefined) body.callbackBaseUrl = input.callbackBaseUrl.trim();
+    if (input.tillNumber !== undefined) body.tillNumber = input.shortcodeType === 'PAYBILL' ? '' : input.tillNumber.trim();
     return body;
   };
 
