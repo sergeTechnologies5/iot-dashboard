@@ -15,9 +15,10 @@ import { BranchManager } from '@/components/BranchManager';
 import { InviteDialog } from '@/components/InviteDialog';
 
 function CompaniesInner() {
-  const { companies, billiards, payments, allUsers, now, can, addCompany, setCompanyFilter, channelsOf, pendingChannelRequests, refreshChannels, inviteUser } = useStore();
+  const { companies, billiards, payments, allUsers, now, can, addCompany, updateCompany, setCompanyFilter, channelsOf, pendingChannelRequests, refreshChannels, inviteUser } = useStore();
   const highlight = useSearchParams().get('c');
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const [ownerFor, setOwnerFor] = useState<string | null>(null);
   const [channelsFor, setChannelsFor] = useState<string | null>(null);
   const [drawerTab, setDrawerTab] = useState<'channels' | 'branches'>('channels');
@@ -67,7 +68,12 @@ function CompaniesInner() {
                     <div className="faint" style={{ fontSize: 12 }}><Icon name="pin" size={12} style={{ verticalAlign: -2 }} /> {c.city} · {COUNTRY_LABEL[c.country]} · <button className="link-btn" onClick={() => openChannels(c.id, 'branches')} id={`branches-${c.id}`}>{c.branches.length} branch{c.branches.length === 1 ? '' : 'es'}</button></div>
                   </div>
                 </div>
-                <span className="pill pill-grey mono" title="Company currency">{cur}</span>
+                <div className="row" style={{ gap: 6 }}>
+                  <span className="pill pill-grey mono" title="Company currency">{cur}</span>
+                  <button className="btn btn-sm btn-ghost" onClick={() => setEditing(c.id)} id={`edit-company-${c.id}`} title="Edit company" aria-label={`Edit ${c.name}`}>
+                    <Icon name="settings" size={13} /> Edit
+                  </button>
+                </div>
               </div>
               <div className="stat-row" style={{ margin: 0 }}>
                 <div className="stat"><div className="l">Billiards</div><div className="v mono">{bs.length}</div></div>
@@ -120,6 +126,10 @@ function CompaniesInner() {
       </div>
 
       {adding && <NewCompany onClose={() => setAdding(false)} onSave={addCompany} />}
+      {editing && (() => {
+        const c = companies.find((x) => x.id === editing);
+        return c ? <EditCompany key={c.id} name={c.name} city={c.city} onClose={() => setEditing(null)} onSave={(i) => updateCompany(c.id, i)} /> : null;
+      })()}
       {ownerFor && (
         <InviteDialog
           title={`Add owner · ${companies.find((c) => c.id === ownerFor)?.name ?? ''}`}
@@ -155,6 +165,35 @@ function CompaniesInner() {
         </Drawer>
       )}
     </>
+  );
+}
+
+function EditCompany({ name: name0, city: city0, onClose, onSave }: { name: string; city: string; onClose: () => void; onSave: (i: { name: string; city: string }) => Promise<boolean> }) {
+  const [name, setName] = useState(name0);
+  const [city, setCity] = useState(city0);
+  const [busy, setBusy] = useState(false);
+  const dirty = name.trim() !== name0 || city.trim() !== city0;
+  const save = async () => {
+    setBusy(true);
+    const ok = await onSave({ name, city });
+    setBusy(false);
+    if (ok) onClose();
+  };
+  return (
+    <Modal
+      title="Edit company"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="btn btn-brass" id="save-company" disabled={busy || !name.trim() || !city.trim() || !dirty} onClick={save}>{busy ? 'Saving…' : 'Save changes'}</button>
+        </>
+      }
+    >
+      <div className="field"><label htmlFor="edit-company-name">Company name</label><input id="edit-company-name" className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus /></div>
+      <div className="field"><label htmlFor="edit-company-city">City / area</label><input id="edit-company-city" className="input" value={city} onChange={(e) => setCity(e.target.value)} /></div>
+      <p className="hint" style={{ margin: 0 }}>Country and currency can't be changed after creation.</p>
+    </Modal>
   );
 }
 

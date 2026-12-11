@@ -83,6 +83,8 @@ interface Store {
   reversePayment: (paymentId: string) => void;
   addBilliard: (input: { name: string; companyId: string; branchId: string; tokenPrice: number; accountRef?: string }) => void;
   addCompany: (input: { name: string; city: string; branches: string[]; country: Country }) => void;
+  /** Super admin: rename a company / change its city. Resolves true on success. */
+  updateCompany: (id: string, input: { name: string; city: string }) => Promise<boolean>;
   /** Company → Branch → Billiard */
   branches: Branch[];
   branchesOf: (companyId: string) => Branch[];
@@ -833,6 +835,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [toast, fail],
   );
 
+  const updateCompany = useCallback(
+    async (id: string, input: { name: string; city: string }) => {
+      const body = { name: input.name.trim(), city: input.city.trim() };
+      if (API) {
+        try {
+          const c = normCompany(await api.put<Company>(`/companies/${id}`, body));
+          setCompanies((x) => upsert(x, c));
+          toast({ tone: 'success', title: `Saved ${c.name}` });
+          return true;
+        } catch (e) {
+          fail('Could not update company')(e);
+          return false;
+        }
+      }
+      setCompanies((x) => x.map((c) => (c.id === id ? { ...c, ...body } : c)));
+      toast({ tone: 'success', title: `Saved ${body.name}` });
+      return true;
+    },
+    [toast, fail],
+  );
+
   // ---------- Branches ----------
   const branches = useMemo(() => {
     // local mode (and partial API views) derive the table count from the billiards we know about
@@ -1577,6 +1600,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     reversePayment,
     addBilliard,
     addCompany,
+    updateCompany,
     inviteUser,
     setAssignments,
     updateUser,
