@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, DATA_SOURCE } from '@/lib/api';
 import { useStore } from '@/context/Store';
 import { Icon } from '@/components/Icon';
+import { useConfirm } from '@/components/overlays';
 
 type FwFile = { name: string; size: number; sha256: string };
 type Release = { version: string; notes: string | null; createdAt: number | null; files: FwFile[] };
@@ -20,6 +21,7 @@ export default function FirmwarePage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const isSuper = user?.role === 'SUPER_ADMIN';
+  const [ask, confirmEl] = useConfirm();
 
   const load = useCallback(async () => {
     if (DATA_SOURCE === 'local' || !isSuper) return;
@@ -47,13 +49,14 @@ export default function FirmwarePage() {
   };
 
   const remove = async (v: string) => {
-    if (!confirm(`Delete firmware ${v}?`)) return;
+    if (!(await ask({ title: 'Delete firmware', body: <>Delete release <b className="mono">{v}</b> and all its files? Controllers already running it are not affected.</>, confirmLabel: 'Delete', danger: true }))) return;
     setMsg(null);
     try { await api.del(`/firmware/${encodeURIComponent(v)}`); await load(); } catch (e) { setMsg((e as Error).message); }
   };
 
   return (
     <div className="dbg-page">
+      {confirmEl}
       <header className="page-head">
         <div>
           <h1>Firmware</h1>

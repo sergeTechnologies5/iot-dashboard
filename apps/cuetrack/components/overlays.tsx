@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useStore } from '@/context/Store';
@@ -175,4 +175,19 @@ export function Confirm({
       <div className="muted" style={{ lineHeight: 1.6 }}>{body}</div>
     </Modal>
   );
+}
+
+type AskOpts = { title: string; body: ReactNode; confirmLabel?: string; danger?: boolean };
+
+/** `const [ask, confirmEl] = useConfirm();` render `confirmEl`, then `if (!(await ask({...}))) return;` */
+export function useConfirm(): [(o: AskOpts) => Promise<boolean>, ReactNode] {
+  const [opts, setOpts] = useState<AskOpts | null>(null);
+  const resolver = useRef<((v: boolean) => void) | null>(null);
+  const ask = useCallback((o: AskOpts) => new Promise<boolean>((res) => { resolver.current = res; setOpts(o); }), []);
+  const done = (v: boolean) => { resolver.current?.(v); resolver.current = null; setOpts(null); };
+  const el = opts ? (
+    <Confirm title={opts.title} body={opts.body} confirmLabel={opts.confirmLabel ?? 'Confirm'} danger={opts.danger}
+      onConfirm={() => done(true)} onClose={() => { if (resolver.current) done(false); }} />
+  ) : null;
+  return [ask, el];
 }

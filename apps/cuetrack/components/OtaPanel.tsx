@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, DATA_SOURCE } from '@/lib/api';
 import { useStore } from '@/context/Store';
 import { Icon } from '@/components/Icon';
+import { useConfirm } from '@/components/overlays';
 
 type Release = { version: string };
 type Dev = { deviceId: string; firmware: string | null; billiardId: string | null; billiardName: string | null; lastSeen: number | null };
@@ -27,6 +28,7 @@ export function OtaPanel() {
   const [devVer, setDevVer] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [ask, confirmEl] = useConfirm();
   const tables = billiards.filter((b) => b.deviceId);
   const onlineTables = tables.filter((b) => b.status !== 'OFFLINE');
   const devOnline = (d: Dev) => {
@@ -58,8 +60,12 @@ export function OtaPanel() {
     const v = pick[id] ?? versions[0];
     if (v) run(`t-${id}`, () => api.post(`/billiards/${id}/ota`, { version: v }), `Updating ${name} to ${v}…`);
   };
-  const pushAll = () => {
-    if (!all || !confirm(`Push firmware ${all} to the ${onlineTables.length} online table${onlineTables.length === 1 ? '' : 's'}? Offline tables are skipped; tables in a game will refuse (busy).`)) return;
+  const pushAll = async () => {
+    if (!all || !(await ask({
+      title: 'Push firmware to all online tables',
+      body: <>Push firmware <b className="mono">{all}</b> to the <b>{onlineTables.length}</b> online table{onlineTables.length === 1 ? '' : 's'}?<br />Offline tables are skipped; tables in a game will refuse (busy).</>,
+      confirmLabel: `Push to ${onlineTables.length}`,
+    }))) return;
     run('all', async () => {
       const r = await api.post<Job[]>('/ota/rollout', { version: all, billiardIds: onlineTables.map((b) => Number(b.id)) });
       setMsg(`Started ${r.length} update${r.length === 1 ? '' : 's'}.`);
@@ -74,6 +80,7 @@ export function OtaPanel() {
 
   return (
     <section className="card card-pad dbg" id="ota-panel">
+      {confirmEl}
       <div className="dbg-log-head">
         <div className="dbg-label">Firmware updates (OTA)</div>
         <div className="dbg-actions">

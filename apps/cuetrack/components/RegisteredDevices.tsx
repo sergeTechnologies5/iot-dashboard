@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, DATA_SOURCE } from '@/lib/api';
 import { useStore } from '@/context/Store';
 import { Icon } from '@/components/Icon';
+import { useConfirm } from '@/components/overlays';
 
 type Dev = {
   deviceId: string; firmware: string | null; ip: string | null; mac: string | null; rssi: number | null;
@@ -26,6 +27,7 @@ export function RegisteredDevices() {
   const [busy, setBusy] = useState<string | null>(null);
   const [versions, setVersions] = useState<string[]>([]);
   const [fwPick, setFwPick] = useState<Record<string, string>>({});
+  const [ask, confirmEl] = useConfirm();
   useEffect(() => {
     if (DATA_SOURCE === 'local') return;
     api.get<{ version: string }[]>('/firmware').then((r) => setVersions(r.map((x) => x.version))).catch(() => {});
@@ -38,7 +40,11 @@ export function RegisteredDevices() {
   const updateFw = async (d: Dev) => {
     if (!isOnline(d)) { setMsg(`${d.deviceId} is offline: firmware can only be pushed to an online device.`); return; }
     const v = fwPick[d.deviceId] ?? versions[0];
-    if (!v || !confirm(`Update ${d.deviceId} to firmware ${v}?`)) return;
+    if (!v || !(await ask({
+      title: 'Update firmware',
+      body: <>Push firmware <b className="mono">{v}</b> to <b className="mono">{d.deviceId}</b>{d.billiardName ? <> ({d.billiardName})</> : null}?<br />The controller downloads only the changed files, then reboots. It refuses while a game is in progress.</>,
+      confirmLabel: 'Update firmware',
+    }))) return;
     setBusy(d.deviceId); setMsg(null);
     try { await api.post(`/devices/${encodeURIComponent(d.deviceId)}/ota`, { version: v }); setMsg(`Updating ${d.deviceId} to ${v}… (progress on Device logs)`); }
     catch (e) { setMsg((e as Error).message); }
@@ -60,13 +66,13 @@ export function RegisteredDevices() {
     setBusy(null);
   };
   const unassign = async (d: Dev) => {
-    if (!d.billiardId || !confirm(`Unlink ${d.deviceId} from ${d.billiardName}?`)) return;
+    if (!d.billiardId || !(await ask({ title: 'Unlink controller', body: <>Unlink <b className="mono">{d.deviceId}</b> from <b>{d.billiardName}</b>? The table stops taking payments until a controller is assigned.</>, confirmLabel: 'Unlink', danger: true }))) return;
     setBusy(d.deviceId);
     if (await linkDevice(d.billiardId, '', setMsg)) await load();
     setBusy(null);
   };
   const act = async (d: Dev, kind: 'forget' | 'reregister') => {
-    if (kind === 'forget' && !confirm(`Remove ${d.deviceId} from the registry?`)) return;
+    if (kind === 'forget' && !(await ask({ title: 'Remove controller', body: <>Remove <b className="mono">{d.deviceId}</b> from the registry?</>, confirmLabel: 'Remove', danger: true }))) return;
     setBusy(d.deviceId); setMsg(null);
     try {
       if (kind === 'forget') await api.del(`/devices/${d.deviceId}`);
@@ -98,6 +104,7 @@ export function RegisteredDevices() {
 
   return (
     <section className="card card-pad dbg" id="registered-devices">
+      {confirmEl}
       <div className="dbg-log-head">
         <div className="dbg-label">Registered controllers <span className="faint">({devs.length} · <span className="ok">{onlineCount} online</span> · <span className="bad">{devs.length - onlineCount} offline</span>{unassigned ? ` · ${unassigned} waiting for a table` : ''})</span></div>
         <div className="dbg-actions">
