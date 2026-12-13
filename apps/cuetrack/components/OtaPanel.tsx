@@ -6,7 +6,7 @@ import { useStore } from '@/context/Store';
 import { Icon } from '@/components/Icon';
 
 type Release = { version: string };
-type Dev = { deviceId: string; firmware: string | null; billiardId: string | null; billiardName: string | null };
+type Dev = { deviceId: string; firmware: string | null; billiardId: string | null; billiardName: string | null; lastSeen: number | null };
 type Job = {
   id: number; billiardId: number | null; billiardName: string | null; deviceId: string; version: string; fromVersion: string | null;
   state: 'PENDING' | 'DOWNLOADING' | 'INSTALLING' | 'DONE' | 'FAILED' | 'CANCELLED'; pct: number; error: string | null;
@@ -17,7 +17,7 @@ const TONE: Record<string, string> = { DONE: 'ok', FAILED: 'bad', CANCELLED: 'mu
 
 /** Super Admin: OTA firmware updates per table and fleet-wide, with live job progress. */
 export function OtaPanel() {
-  const { billiards } = useStore();
+  const { billiards, now } = useStore();
   const [versions, setVersions] = useState<string[]>([]);
   const [pick, setPick] = useState<Record<string, string>>({});
   const [all, setAll] = useState('');
@@ -28,11 +28,20 @@ export function OtaPanel() {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const tables = billiards.filter((b) => b.deviceId);
+  const onlineTables = tables.filter((b) => b.status !== 'OFFLINE');
+  const devOnline = (d: Dev) => {
+    const b = d.billiardId ? billiards.find((x) => String(x.id) === String(d.billiardId)) : undefined;
+    if (b) return b.status !== 'OFFLINE';
+    return d.lastSeen != null && now - d.lastSeen < 45_000;
+  };
 
   useEffect(() => {
     if (DATA_SOURCE === 'local') return;
-    api.get<Dev[]>('/devices').then(setDevs).catch(() => {});
+    const loadDevs = () => api.get<Dev[]>('/devices').then(setDevs).catch(() => {});
+    loadDevs();
+    const t = setInterval(loadDevs, 15000);
     api.get<Release[]>('/firmware').then((r) => { setVersions(r.map((x) => x.version)); setAll(r[0]?.version ?? ''); }).catch((e) => setMsg((e as Error).message));
+    return () => clearInterval(t);
   }, []);
   const loadJobs = useCallback(async () => {
     if (DATA_SOURCE === 'local') return;
@@ -50,9 +59,9 @@ export function OtaPanel() {
     if (v) run(`t-${id}`, () => api.post(`/billiards/${id}/ota`, { version: v }), `Updating ${name} to ${v}…`);
   };
   const pushAll = () => {
-    if (!all || !confirm(`Push firmware ${all} to all ${tables.length} linked tables? Tables in a game will refuse (busy).`)) return;
+    if (!all || !confirm(`Push firmware ${all} to the ${onlineTables.length} online table${onlineTables.length === 1 ? '' : 's'}? Offline tables are skipped; tables in a game will refuse (busy).`)) return;
     run('all', async () => {
-      const r = await api.post<Job[]>('/ota/rollout', { version: all });
+      const r = await api.post<Job[]>('/ota/rollout', { version: all, billiardIds: onlineTables.map((b) => Number(b.id)) });
       setMsg(`Started ${r.length} update${r.length === 1 ? '' : 's'}.`);
     });
   };
@@ -72,8 +81,8 @@ export function OtaPanel() {
             {versions.length === 0 && <option value="">No firmware</option>}
             {versions.map((v) => <option key={v} value={v}>{v}</option>)}
           </select>
-          <button id="ota-push-all" className="btn sm" disabled={!all || busy === 'all' || !tables.length} onClick={pushAll}>
-            <Icon name="download" size={13} /> Push to all
+          <button id="ota-push-all" className="btn sm" disabled={!all || busy === 'all' || !onlineTables.length} onClick={pushAll}>
+            <Icon name="download" size={13} /> Push to all online ({onlineTables.length})
           </button>
         </div>
       </div>
@@ -82,12 +91,15 @@ export function OtaPanel() {
         <span className="faint">Any device:</span>
         <select id="ota-device" className="input sm" value={dev} onChange={(e) => setDev(e.target.value)}>
           <option value="">Choose device…</option>
-          {devs.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.deviceId} · {d.billiardName ?? 'unlinked'} · {d.firmware ?? 'fw ?'}</option>)}
+          {[...devs].sort((a, b) => Number(devOnline(b)) - Number(devOnline(a))).map((d) => {
+            const on = devOnline(d);
+            return <option key={d.deviceId} value={d.deviceId} disabled={!on}>{on ? '●' : '○'} {d.deviceId} · {d.billiardName ?? 'unlinked'} · {d.firmware ?? 'fw ?'}{on ? '' : ' · offline'}</option>;
+          })}
         </select>
         <select id="ota-device-version" className="input sm" value={devVer || versions[0] || ''} onChange={(e) => setDevVer(e.target.value)}>
           {versions.map((v) => <option key={v} value={v}>{v}</option>)}
         </select>
-        <button id="ota-device-update" className="btn sm" disabled={!dev || !versions.length || busy === 'dev' || devBusy(dev)} onClick={updateDevice}>
+        <button id="ota-device-update" className="btn sm" disabled={!dev || !versions.length || busy === 'dev' || devBusy(dev) || !devs.some((d) => d.deviceId === dev && devOnline(d))} onClick={updateDevice}>
           <Icon name="download" size={13} /> Update
         </button>
       </div>
@@ -98,19 +110,20 @@ export function OtaPanel() {
             {tables.length === 0 && <tr><td colSpan={5} className="faint dbg-empty">No controllers linked yet.</td></tr>}
             {tables.map((b) => {
               const act = activeFor(b.id);
+              const off = b.status === 'OFFLINE';
               return (
                 <tr key={b.id}>
-                  <td><b>{b.name}</b></td>
+                  <td><span className={`pres-dot ${off ? 'offline' : 'online'}`} style={{ width: 8, height: 8, display: 'inline-block', marginRight: 6 }} /><b>{b.name}</b>{off && <div className="bad" style={{ fontSize: 11 }}>offline</div>}</td>
                   <td className="mono">{b.deviceId}</td>
                   <td className="mono">{b.firmware || '—'}</td>
                   <td>
-                    <select id={`ota-version-${b.id}`} className="input sm" value={pick[b.id] ?? versions[0] ?? ''} onChange={(e) => setPick({ ...pick, [b.id]: e.target.value })}>
+                    <select id={`ota-version-${b.id}`} className="input sm" disabled={off} value={pick[b.id] ?? versions[0] ?? ''} onChange={(e) => setPick({ ...pick, [b.id]: e.target.value })}>
                       {versions.map((v) => <option key={v} value={v}>{v}</option>)}
                     </select>
                   </td>
                   <td>
-                    <button id={`ota-update-${b.id}`} className="btn sm" disabled={!versions.length || !!act || busy === `t-${b.id}`} onClick={() => update(b.id, b.name)}>
-                      <Icon name="download" size={13} /> {act ? act.state.toLowerCase() : 'Update'}
+                    <button id={`ota-update-${b.id}`} className="btn sm" disabled={off || !versions.length || !!act || busy === `t-${b.id}`} title={off ? 'Table is offline: OTA needs an online device' : undefined} onClick={() => update(b.id, b.name)}>
+                      <Icon name="download" size={13} /> {act ? act.state.toLowerCase() : off ? 'Offline' : 'Update'}
                     </button>
                   </td>
                 </tr>

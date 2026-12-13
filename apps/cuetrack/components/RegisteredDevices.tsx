@@ -30,7 +30,13 @@ export function RegisteredDevices() {
     if (DATA_SOURCE === 'local') return;
     api.get<{ version: string }[]>('/firmware').then((r) => setVersions(r.map((x) => x.version))).catch(() => {});
   }, []);
+  const isOnline = (d: Dev) => {
+    const b = d.billiardId ? billiards.find((x) => String(x.id) === String(d.billiardId)) : undefined;
+    if (b) return b.status !== 'OFFLINE';                    // live table status (same as the header badge)
+    return d.lastSeen != null && now - d.lastSeen < 45_000;  // unlinked: backend marks offline after 45 s
+  };
   const updateFw = async (d: Dev) => {
+    if (!isOnline(d)) { setMsg(`${d.deviceId} is offline: firmware can only be pushed to an online device.`); return; }
     const v = fwPick[d.deviceId] ?? versions[0];
     if (!v || !confirm(`Update ${d.deviceId} to firmware ${v}?`)) return;
     setBusy(d.deviceId); setMsg(null);
@@ -71,6 +77,11 @@ export function RegisteredDevices() {
   };
 
   const unassigned = devs.filter((d) => !d.billiardId).length;
+  const onlineCount = devs.filter(isOnline).length;
+  const [filter, setFilter] = useState<'all' | 'online' | 'offline'>('all');
+  const shown = devs
+    .filter((d) => filter === 'all' || (filter === 'online') === isOnline(d))
+    .sort((a, b) => Number(isOnline(b)) - Number(isOnline(a)));
 
   type CleanupItem = { deviceId: string; action: 'DELETE_UNREGISTERED' | 'UNLINK_FROM_TABLE'; billiardId: string | null; billiardName: string | null };
   const [preview, setPreview] = useState<CleanupItem[] | null>(null);
@@ -88,8 +99,13 @@ export function RegisteredDevices() {
   return (
     <section className="card card-pad dbg" id="registered-devices">
       <div className="dbg-log-head">
-        <div className="dbg-label">Registered controllers <span className="faint">({devs.length}{unassigned ? ` · ${unassigned} waiting for a table` : ''})</span></div>
+        <div className="dbg-label">Registered controllers <span className="faint">({devs.length} · <span className="ok">{onlineCount} online</span> · <span className="bad">{devs.length - onlineCount} offline</span>{unassigned ? ` · ${unassigned} waiting for a table` : ''})</span></div>
         <div className="dbg-actions">
+          <select className="input sm" id="regdev-filter" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
+            <option value="all">All devices</option>
+            <option value="online">Online only</option>
+            <option value="offline">Offline only</option>
+          </select>
           <button className="btn sm danger" id="regdev-cleanup" disabled={busy === 'cleanup'} onClick={() => cleanup(false)}><Icon name="trash" size={13} /> Clean up unregistered</button>
           <button className="btn sm" id="regdev-refresh" onClick={load}><Icon name="undo" size={13} /> Refresh</button>
         </div>
@@ -117,15 +133,15 @@ export function RegisteredDevices() {
           <thead><tr><th>Device id</th><th>Firmware</th><th>Network</th><th>Registered</th><th>Last seen</th><th>Table</th><th /></tr></thead>
           <tbody>
             {devs.length === 0 && <tr><td colSpan={7} className="faint dbg-empty">No controller has registered yet. Power on a board with firmware v2.4+.</td></tr>}
-            {devs.map((d) => {
-              const online = d.lastSeen != null && now - d.lastSeen < 120_000;
+            {shown.map((d) => {
+              const online = isOnline(d);
               return (
                 <tr key={d.deviceId} className={d.billiardId ? '' : 'sel'} style={{ cursor: 'default' }}>
                   <td><span className={`pres-dot ${online ? 'online' : 'offline'}`} style={{ width: 8, height: 8, display: 'inline-block', marginRight: 6 }} /><b className="mono">{d.deviceId}</b>{d.registerCount === 0 ? <div className="bad" style={{ fontSize: 11 }}>not registered</div> : d.registerCount > 1 && <div className="faint">registered {d.registerCount}×</div>}</td>
                   <td className="mono">{d.firmware ?? '—'}</td>
                   <td className="mono">{d.ip ?? '—'}{d.rssi != null && <div className="faint">{d.rssi} dBm</div>}</td>
                   <td className="faint">{new Date(d.registeredAt).toLocaleString()}</td>
-                  <td className="faint">{ago(d.lastSeen, now)}</td>
+                  <td className="faint"><span className={online ? 'ok' : 'bad'}>{online ? 'Online' : 'Offline'}</span><div>{ago(d.lastSeen, now)}</div></td>
                   <td>
                     {d.billiardId ? (
                       <><b>{d.billiardName}</b>{d.companyName && <div className="faint">{d.companyName}</div>}</>
@@ -143,10 +159,10 @@ export function RegisteredDevices() {
                     <div className="dbg-actions">
                       {versions.length > 0 && (
                         <>
-                          <select className="input sm" id={`regdev-fw-${d.deviceId}`} value={fwPick[d.deviceId] ?? versions[0]} onChange={(e) => setFwPick({ ...fwPick, [d.deviceId]: e.target.value })}>
+                          <select className="input sm" id={`regdev-fw-${d.deviceId}`} disabled={!online} value={fwPick[d.deviceId] ?? versions[0]} onChange={(e) => setFwPick({ ...fwPick, [d.deviceId]: e.target.value })}>
                             {versions.map((v) => <option key={v} value={v}>{v}</option>)}
                           </select>
-                          <button className="btn sm" id={`regdev-ota-${d.deviceId}`} disabled={busy === d.deviceId} onClick={() => updateFw(d)} title="Push firmware over the air"><Icon name="download" size={13} /> Update firmware</button>
+                          <button className="btn sm" id={`regdev-ota-${d.deviceId}`} disabled={!online || busy === d.deviceId} onClick={() => updateFw(d)} title={online ? 'Push firmware over the air' : 'Device is offline: OTA needs an online device'}><Icon name="download" size={13} /> Update firmware</button>
                         </>
                       )}
                       {d.billiardId && <button className="btn sm" disabled={busy === d.deviceId} onClick={() => unassign(d)} title="Unlink from table">Unlink</button>}
