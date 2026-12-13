@@ -29,6 +29,7 @@ const NAV: NavItem[] = [
   { href: '/companies', label: 'Companies', icon: 'building', perm: 'COMPANY_MANAGE' },
   { href: '/users', label: 'Users & Access', icon: 'users', perm: 'USER_MANAGE' },
   { href: '/settings/payments', label: 'Payment settings', icon: 'settings', perm: 'PAYMENT_CONFIG', role: 'COMPANY_SUPER_ADMIN' },
+  { href: '/devices', label: 'Device logs', icon: 'activity', perm: 'DEVICE_VIEW' },
   { href: '/settings/hardware', label: 'Hardware test', icon: 'cpu', role: 'SUPER_ADMIN' },
 ];
 

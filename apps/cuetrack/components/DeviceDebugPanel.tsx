@@ -29,6 +29,12 @@ const TYPES: Record<string, { label: string; tone: string }> = {
   END: { label: 'Game end', tone: 'info' },
   LINKED: { label: 'Link change', tone: 'info' },
   MESSAGE: { label: 'Message', tone: 'mute' },
+  COMMAND: { label: 'Command', tone: 'info' },
+  LOG_FATAL: { label: 'Crash', tone: 'bad' },
+  LOG_ERROR: { label: 'Error', tone: 'bad' },
+  LOG_WARN: { label: 'Warning', tone: 'warn' },
+  LOG_INFO: { label: 'Info', tone: 'mute' },
+  LOG_DEBUG: { label: 'Debug', tone: 'mute' },
 };
 
 const dur = (ms: number) => {
@@ -56,7 +62,9 @@ function verdict(s: Stats): { tone: string; text: string } {
 }
 
 export function DeviceDebugPanel({ b }: { b: Billiard }) {
-  const { now } = useStore();
+  const { now, user } = useStore();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [cmdMsg, setCmdMsg] = useState<string | null>(null);
   const [hours, setHours] = useState(24);
   const [type, setType] = useState('');
   const [hideHb, setHideHb] = useState(true);
@@ -79,6 +87,17 @@ export function DeviceDebugPanel({ b }: { b: Billiard }) {
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [load]);
   // refresh right away on a connect/drop (presence updates come over the live socket)
   useEffect(() => { load(); }, [b.status, load]);
+
+  const send = async (command: string) => {
+    if (command === 'REBOOT' && !confirm(`Reboot the controller of ${b.name}? A game in progress keeps its state on the server.`)) return;
+    setBusy(command); setCmdMsg(null);
+    try {
+      await api.post(`/billiards/${b.id}/device-command`, { command });
+      setCmdMsg(`${command} sent. Replies appear in the log within a few seconds.`);
+      setTimeout(load, 3000);
+    } catch (e) { setCmdMsg((e as Error).message); }
+    setBusy(null);
+  };
 
   const shown = useMemo(() => rows.filter((r) => !(hideHb && !type && r.type === 'HEARTBEAT')), [rows, hideHb, type]);
   const hb = parse(stats?.lastHeartbeat ?? null);
@@ -117,6 +136,22 @@ export function DeviceDebugPanel({ b }: { b: Billiard }) {
       </div>
 
       {err && <div className="dbg-verdict bad">{err}</div>}
+
+      {user?.role === 'SUPER_ADMIN' && b.deviceId && (
+        <div className="dbg-cmds">
+          <span className="dbg-label">Remote debug</span>
+          <button className="btn sm" id="dbg-cmd-dumplog" disabled={!!busy} onClick={() => send('DUMPLOG')}><Icon name="download" size={13} /> Fetch stored errors</button>
+          <select className="input sm" id="dbg-cmd-level" disabled={!!busy} defaultValue="" onChange={(e) => { if (e.target.value) send(`LOGLEVEL:${e.target.value}`); e.target.value = ''; }}>
+            <option value="">Log level…</option>
+            <option value="D">Debug (verbose)</option>
+            <option value="I">Info (default)</option>
+            <option value="W">Warnings</option>
+            <option value="E">Errors only</option>
+          </select>
+          <button className="btn sm danger" id="dbg-cmd-reboot" disabled={!!busy} onClick={() => send('REBOOT')}><Icon name="bolt" size={13} /> Reboot controller</button>
+          {cmdMsg && <span className="faint">{cmdMsg}</span>}
+        </div>
+      )}
 
       {stats && (
         <>
