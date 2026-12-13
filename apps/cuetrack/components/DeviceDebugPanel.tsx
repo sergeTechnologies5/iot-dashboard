@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, DATA_SOURCE } from '@/lib/api';
 import { useStore } from '@/context/Store';
 import { Icon } from '@/components/Icon';
+import { useConfirm } from '@/components/overlays';
 import type { Billiard } from '@/lib/types';
 
 type LogRow = { id: string; type: string; message: string | null; rssi: number | null; details: string | null; at: number };
@@ -73,6 +74,7 @@ export function DeviceDebugPanel({ b }: { b: Billiard }) {
   const [rows, setRows] = useState<LogRow[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [ask, confirmEl] = useConfirm();
 
   const load = useCallback(async () => {
     if (DATA_SOURCE === 'local') return;
@@ -90,7 +92,12 @@ export function DeviceDebugPanel({ b }: { b: Billiard }) {
   useEffect(() => { load(); }, [b.status, load]);
 
   const send = async (command: string) => {
-    if (command === 'REBOOT' && !confirm(`Reboot the controller of ${b.name}? A game in progress keeps its state on the server.`)) return;
+    if (command === 'REBOOT' && !(await ask({
+      title: 'Reboot controller',
+      body: <>Reboot the controller of <b>{b.name}</b>{b.deviceId ? <> (<span className="mono">{b.deviceId}</span>)</> : null}?<br />It goes offline for about 20 seconds. A game in progress keeps its state on the server.</>,
+      confirmLabel: 'Reboot',
+      danger: true,
+    }))) return;
     setBusy(command); setCmdMsg(null);
     try {
       await api.post(`/billiards/${b.id}/device-command`, { command });
@@ -120,6 +127,7 @@ export function DeviceDebugPanel({ b }: { b: Billiard }) {
 
   return (
     <section className="card card-pad dbg" id={`device-debug-${b.id}`}>
+      {confirmEl}
       <div className="dbg-head">
         <div>
           <h3><Icon name="cpu" size={16} /> Hardware debug</h3>
