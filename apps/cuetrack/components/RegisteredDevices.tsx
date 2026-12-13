@@ -58,14 +58,46 @@ export function RegisteredDevices() {
 
   const unassigned = devs.filter((d) => !d.billiardId).length;
 
+  type CleanupItem = { deviceId: string; action: 'DELETE_UNREGISTERED' | 'UNLINK_FROM_TABLE'; billiardId: string | null; billiardName: string | null };
+  const [preview, setPreview] = useState<CleanupItem[] | null>(null);
+  const cleanup = async (apply: boolean) => {
+    setBusy('cleanup'); setMsg(null);
+    try {
+      const r = await api.post<CleanupItem[]>(`/devices/cleanup?dryRun=${!apply}`);
+      if (apply) { setPreview(null); setMsg(`Cleaned up ${r.length} unregistered controller${r.length === 1 ? '' : 's'}.`); await load(); }
+      else if (!r.length) setMsg('Nothing to clean: every linked controller is properly registered.');
+      else setPreview(r);
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy(null);
+  };
+
   return (
     <section className="card card-pad dbg" id="registered-devices">
       <div className="dbg-log-head">
         <div className="dbg-label">Registered controllers <span className="faint">({devs.length}{unassigned ? ` · ${unassigned} waiting for a table` : ''})</span></div>
-        <button className="btn sm" id="regdev-refresh" onClick={load}><Icon name="undo" size={13} /> Refresh</button>
+        <div className="dbg-actions">
+          <button className="btn sm danger" id="regdev-cleanup" disabled={busy === 'cleanup'} onClick={() => cleanup(false)}><Icon name="trash" size={13} /> Clean up unregistered</button>
+          <button className="btn sm" id="regdev-refresh" onClick={load}><Icon name="undo" size={13} /> Refresh</button>
+        </div>
       </div>
       {unassigned > 0 && <div className="dbg-verdict warn"><Icon name="bolt" size={14} /> New controller{unassigned > 1 ? 's' : ''} registered. Assign {unassigned > 1 ? 'them' : 'it'} to a table to start taking payments.</div>}
       {msg && <div className="faint">{msg}</div>}
+      {preview && (
+        <div className="dbg-verdict bad" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+          <b>These controllers never registered and will be cleaned up:</b>
+          <ul style={{ margin: '6px 0 8px 18px' }}>
+            {preview.map((p) => (
+              <li key={p.deviceId + p.action}>
+                <span className="mono">{p.deviceId}</span> · {p.action === 'UNLINK_FROM_TABLE' ? <>unlinked from <b>{p.billiardName}</b> (the table goes unlinked until you assign a registered board)</> : 'removed from the list'}
+              </li>
+            ))}
+          </ul>
+          <div className="dbg-actions">
+            <button className="btn sm danger" id="regdev-cleanup-confirm" disabled={busy === 'cleanup'} onClick={() => cleanup(true)}>Clean up {preview.length}</button>
+            <button className="btn sm" onClick={() => setPreview(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
       <div className="dbg-table-wrap">
         <table className="dbg-table">
           <thead><tr><th>Device id</th><th>Firmware</th><th>Network</th><th>Registered</th><th>Last seen</th><th>Table</th><th /></tr></thead>
@@ -75,7 +107,7 @@ export function RegisteredDevices() {
               const online = d.lastSeen != null && now - d.lastSeen < 120_000;
               return (
                 <tr key={d.deviceId} className={d.billiardId ? '' : 'sel'} style={{ cursor: 'default' }}>
-                  <td><span className={`pres-dot ${online ? 'online' : 'offline'}`} style={{ width: 8, height: 8, display: 'inline-block', marginRight: 6 }} /><b className="mono">{d.deviceId}</b>{d.registerCount > 1 && <div className="faint">registered {d.registerCount}×</div>}</td>
+                  <td><span className={`pres-dot ${online ? 'online' : 'offline'}`} style={{ width: 8, height: 8, display: 'inline-block', marginRight: 6 }} /><b className="mono">{d.deviceId}</b>{d.registerCount === 0 ? <div className="bad" style={{ fontSize: 11 }}>not registered</div> : d.registerCount > 1 && <div className="faint">registered {d.registerCount}×</div>}</td>
                   <td className="mono">{d.firmware ?? '—'}</td>
                   <td className="mono">{d.ip ?? '—'}{d.rssi != null && <div className="faint">{d.rssi} dBm</div>}</td>
                   <td className="faint">{new Date(d.registeredAt).toLocaleString()}</td>

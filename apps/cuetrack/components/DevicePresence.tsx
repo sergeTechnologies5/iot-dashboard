@@ -77,13 +77,20 @@ export function ConnectionPanel({ b }: { b: Billiard }) {
   const canLink = user?.role === 'SUPER_ADMIN' || (user?.role === 'COMPANY_SUPER_ADMIN' && can('PAYMENT_CONFIG'));
   const linked = !!b.deviceId;
   const [registered, setRegistered] = useState<{ deviceId: string; firmware: string | null; ip: string | null; online: boolean }[]>([]);
+  const [regState, setRegState] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle');
+  const [manual, setManual] = useState(false);
   useEffect(() => {
     if (!editing || DATA_SOURCE === 'local') return;
-    // registered boards not yet on a table (Super Admin list; others just type the id)
+    setRegState('loading');
+    // registered boards not yet on a table (Super Admin list; others fall back to typing the id)
     api.get<{ deviceId: string; firmware: string | null; ip: string | null; lastSeen: number | null; billiardId: string | null }[]>('/devices')
-      .then((ds) => setRegistered(ds.filter((d) => !d.billiardId).map((d) => ({ ...d, online: !!d.lastSeen && Date.now() - d.lastSeen < 120_000 }))))
-      .catch(() => setRegistered([]));
-  }, [editing]);
+      .then((ds) => {
+        setRegistered(ds.filter((d) => !d.billiardId || d.billiardId === b.id)
+          .map((d) => ({ ...d, online: !!d.lastSeen && Date.now() - d.lastSeen < 120_000 })));
+        setRegState('ok');
+      })
+      .catch(() => { setRegistered([]); setRegState('error'); setManual(true); });
+  }, [editing, b.id]);
 
   const ping = async () => {
     setPinging(true);
@@ -132,13 +139,28 @@ export function ConnectionPanel({ b }: { b: Billiard }) {
         <dd>
           {editing ? (
             <span className="conn-link">
-              <input id={`dev-id-${b.id}`} className="input mono" list={`dev-reg-${b.id}`} placeholder={registered.length ? 'Pick a registered controller' : 'e.g. ct-a4cf12b3c4d8'} value={devId} onChange={(e) => setDevId(e.target.value)} autoFocus />
-              <datalist id={`dev-reg-${b.id}`}>
-                {registered.map((d) => <option key={d.deviceId} value={d.deviceId}>{`${d.firmware ?? ''} ${d.ip ?? ''} · ${d.online ? 'online' : 'offline'}`}</option>)}
-              </datalist>
+              {manual ? (
+                <input id={`dev-id-${b.id}`} className="input mono" placeholder="e.g. ct-a4cf12b3c4d8" value={devId} onChange={(e) => setDevId(e.target.value)} autoFocus />
+              ) : (
+                <select id={`dev-id-${b.id}`} className="input mono" value={devId} onChange={(e) => setDevId(e.target.value)} disabled={regState === 'loading'}>
+                  <option value="">{regState === 'loading' ? 'Loading controllers…' : registered.length ? 'Choose a registered controller…' : 'No registered controllers waiting'}</option>
+                  {registered.map((d) => (
+                    <option key={d.deviceId} value={d.deviceId}>
+                      {`${d.online ? '\u{1F7E2}' : '\u26AA'} ${d.deviceId}${d.firmware ? ' · ' + d.firmware : ''}${d.ip ? ' · ' + d.ip : ''}`}
+                    </option>
+                  ))}
+                  {linked && <option value="">— Unlink controller —</option>}
+                </select>
+              )}
               <button className="btn btn-brass btn-sm" id={`dev-save-${b.id}`} onClick={saveLink}>Save</button>
               <button className="btn btn-ghost btn-sm" onClick={() => { setEditing(false); setDevId(b.deviceId ?? ''); setErr(null); }}>Cancel</button>
-              {registered.length > 0 && <span className="faint" style={{ fontSize: 12, width: '100%' }}>{registered.length} registered controller{registered.length > 1 ? 's' : ''} waiting for a table</span>}
+              <span className="faint" style={{ fontSize: 12, width: '100%' }}>
+                {regState === 'error' ? 'Registered list is for Super Admins: type the id shown on the table screen.'
+                  : regState === 'ok' && !registered.length ? 'No board has registered yet: power on a controller with firmware v2.4+ and it appears here.'
+                  : regState === 'ok' ? `${registered.length} controller${registered.length > 1 ? 's' : ''} available`
+                  : null}
+                {regState !== 'error' && <button type="button" className="link-btn" style={{ marginLeft: 8 }} onClick={() => setManual(!manual)}>{manual ? 'Pick from list' : 'Type id instead'}</button>}
+              </span>
             </span>
           ) : (
             <span className="conn-link">
