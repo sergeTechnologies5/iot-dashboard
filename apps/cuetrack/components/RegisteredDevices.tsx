@@ -24,6 +24,20 @@ export function RegisteredDevices() {
   const [pick, setPick] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [versions, setVersions] = useState<string[]>([]);
+  const [fwPick, setFwPick] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (DATA_SOURCE === 'local') return;
+    api.get<{ version: string }[]>('/firmware').then((r) => setVersions(r.map((x) => x.version))).catch(() => {});
+  }, []);
+  const updateFw = async (d: Dev) => {
+    const v = fwPick[d.deviceId] ?? versions[0];
+    if (!v || !confirm(`Update ${d.deviceId} to firmware ${v}?`)) return;
+    setBusy(d.deviceId); setMsg(null);
+    try { await api.post(`/devices/${encodeURIComponent(d.deviceId)}/ota`, { version: v }); setMsg(`Updating ${d.deviceId} to ${v}… (progress on Device logs)`); }
+    catch (e) { setMsg((e as Error).message); }
+    setBusy(null);
+  };
 
   const load = useCallback(async () => {
     if (DATA_SOURCE === 'local') return;
@@ -127,6 +141,14 @@ export function RegisteredDevices() {
                   </td>
                   <td>
                     <div className="dbg-actions">
+                      {versions.length > 0 && (
+                        <>
+                          <select className="input sm" id={`regdev-fw-${d.deviceId}`} value={fwPick[d.deviceId] ?? versions[0]} onChange={(e) => setFwPick({ ...fwPick, [d.deviceId]: e.target.value })}>
+                            {versions.map((v) => <option key={v} value={v}>{v}</option>)}
+                          </select>
+                          <button className="btn sm" id={`regdev-ota-${d.deviceId}`} disabled={busy === d.deviceId} onClick={() => updateFw(d)} title="Push firmware over the air"><Icon name="download" size={13} /> Update firmware</button>
+                        </>
+                      )}
                       {d.billiardId && <button className="btn sm" disabled={busy === d.deviceId} onClick={() => unassign(d)} title="Unlink from table">Unlink</button>}
                       <button className="btn sm" disabled={busy === d.deviceId} onClick={() => act(d, 'reregister')} title="Board clears its flag and registers again">Re-register</button>
                       {!d.billiardId && <button className="btn sm danger" disabled={busy === d.deviceId} onClick={() => act(d, 'forget')}><Icon name="trash" size={13} /></button>}

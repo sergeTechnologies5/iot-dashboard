@@ -6,8 +6,9 @@ import { useStore } from '@/context/Store';
 import { Icon } from '@/components/Icon';
 
 type Release = { version: string };
+type Dev = { deviceId: string; firmware: string | null; billiardId: string | null; billiardName: string | null };
 type Job = {
-  id: number; billiardId: number; billiardName: string; deviceId: string; version: string; fromVersion: string | null;
+  id: number; billiardId: number | null; billiardName: string | null; deviceId: string; version: string; fromVersion: string | null;
   state: 'PENDING' | 'DOWNLOADING' | 'INSTALLING' | 'DONE' | 'FAILED' | 'CANCELLED'; pct: number; error: string | null;
   createdAt: number | null; updatedAt: number | null;
 };
@@ -21,12 +22,16 @@ export function OtaPanel() {
   const [pick, setPick] = useState<Record<string, string>>({});
   const [all, setAll] = useState('');
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [devs, setDevs] = useState<Dev[]>([]);
+  const [dev, setDev] = useState('');
+  const [devVer, setDevVer] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const tables = billiards.filter((b) => b.deviceId);
 
   useEffect(() => {
     if (DATA_SOURCE === 'local') return;
+    api.get<Dev[]>('/devices').then(setDevs).catch(() => {});
     api.get<Release[]>('/firmware').then((r) => { setVersions(r.map((x) => x.version)); setAll(r[0]?.version ?? ''); }).catch((e) => setMsg((e as Error).message));
   }, []);
   const loadJobs = useCallback(async () => {
@@ -51,6 +56,11 @@ export function OtaPanel() {
       setMsg(`Started ${r.length} update${r.length === 1 ? '' : 's'}.`);
     });
   };
+  const updateDevice = () => {
+    const v = devVer || versions[0];
+    if (dev && v) run('dev', () => api.post(`/devices/${encodeURIComponent(dev)}/ota`, { version: v }), `Updating ${dev} to ${v}…`);
+  };
+  const devBusy = (id: string) => jobs.some((j) => j.deviceId === id && ACTIVE.includes(j.state));
   const activeFor = (id: string) => jobs.find((j) => String(j.billiardId) === id && ACTIVE.includes(j.state));
 
   return (
@@ -68,6 +78,19 @@ export function OtaPanel() {
         </div>
       </div>
       {msg && <div className="dbg-verdict">{msg}</div>}
+      <div className="dbg-actions" style={{ flexWrap: 'wrap', gap: 8, margin: '8px 0' }}>
+        <span className="faint">Any device:</span>
+        <select id="ota-device" className="input sm" value={dev} onChange={(e) => setDev(e.target.value)}>
+          <option value="">Choose device…</option>
+          {devs.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.deviceId} · {d.billiardName ?? 'unlinked'} · {d.firmware ?? 'fw ?'}</option>)}
+        </select>
+        <select id="ota-device-version" className="input sm" value={devVer || versions[0] || ''} onChange={(e) => setDevVer(e.target.value)}>
+          {versions.map((v) => <option key={v} value={v}>{v}</option>)}
+        </select>
+        <button id="ota-device-update" className="btn sm" disabled={!dev || !versions.length || busy === 'dev' || devBusy(dev)} onClick={updateDevice}>
+          <Icon name="download" size={13} /> Update
+        </button>
+      </div>
       <div className="dbg-table-wrap">
         <table className="dbg-table">
           <thead><tr><th>Table</th><th>Controller</th><th>Current fw</th><th>Update to</th><th></th></tr></thead>
@@ -106,7 +129,7 @@ export function OtaPanel() {
             {jobs.map((j) => (
               <tr key={j.id}>
                 <td className="mono">{j.id}</td>
-                <td><b>{j.billiardName}</b><div className="faint mono">{j.deviceId}</div></td>
+                <td><b>{j.billiardName ?? j.deviceId}</b>{j.billiardName && j.billiardName !== j.deviceId && <div className="faint mono">{j.deviceId}</div>}</td>
                 <td className="mono">{j.fromVersion ?? '?'} → {j.version}</td>
                 <td><span className={`dbg-pill ${TONE[j.state] ?? 'mute'}`}>{j.state}</span></td>
                 <td style={{ minWidth: 120 }}>
