@@ -10,6 +10,7 @@ type Dev = {
   deviceId: string; firmware: string | null; ip: string | null; mac: string | null; rssi: number | null;
   registeredAt: number; lastSeen: number | null; registerCount: number;
   billiardId: string | null; billiardName: string | null; companyName: string | null;
+  board: string | null;
 };
 
 const ago = (t: number | null, now: number) => {
@@ -145,7 +146,7 @@ export function RegisteredDevices() {
               return (
                 <tr key={d.deviceId} className={d.billiardId ? '' : 'sel'} style={{ cursor: 'default' }}>
                   <td><span className={`pres-dot ${online ? 'online' : 'offline'}`} style={{ width: 8, height: 8, display: 'inline-block', marginRight: 6 }} /><b className="mono">{d.deviceId}</b>{d.registerCount === 0 ? <div className="bad" style={{ fontSize: 11 }}>not registered</div> : d.registerCount > 1 && <div className="faint">registered {d.registerCount}×</div>}</td>
-                  <td className="mono">{d.firmware ?? '—'}</td>
+                  <td className="mono">{d.firmware ?? '—'}{d.board && <span className="pill pill-brass" style={{ marginLeft: 6, fontSize: 10 }} title="Board type">{d.board.toUpperCase()}</span>}</td>
                   <td className="mono">{d.ip ?? '—'}{d.rssi != null && <div className="faint">{d.rssi} dBm</div>}</td>
                   <td className="faint">{new Date(d.registeredAt).toLocaleString()}</td>
                   <td className="faint"><span className={online ? 'ok' : 'bad'}>{online ? 'Online' : 'Offline'}</span><div>{ago(d.lastSeen, now)}</div></td>
