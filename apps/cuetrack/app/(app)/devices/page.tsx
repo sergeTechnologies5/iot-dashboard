@@ -6,6 +6,7 @@ import { api, DATA_SOURCE } from '@/lib/api';
 import { useStore } from '@/context/Store';
 import { Icon } from '@/components/Icon';
 import { DeviceDebugPanel } from '@/components/DeviceDebugPanel';
+import { OtaPanel } from '@/components/OtaPanel';
 
 type Health = {
   billiardId: string; billiardName: string; companyName: string | null; deviceId: string | null; firmware: string | null;
@@ -31,7 +32,7 @@ const dur = (ms: number) => {
 const time = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 export default function DeviceLogsPage() {
-  const { billiards, now, companyFilter } = useStore();
+  const { billiards, now, companyFilter, user } = useStore();
   const co = companyFilter && companyFilter !== 'ALL' ? `&companyId=${companyFilter}` : '';
   const [hours, setHours] = useState(24);
   const [type, setType] = useState('');
@@ -170,6 +171,7 @@ export default function DeviceLogsPage() {
           })}
         </div>
       </section>
+      {user?.role === 'SUPER_ADMIN' && <OtaPanel />}
     </div>
   );
 }

@@ -23,13 +23,14 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const token = getToken();
   let res: Response;
   try {
+    const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
     res = await fetch(`${API_URL}${path}`, {
       method,
       headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, `Cannot reach the backend at ${API_URL}`);
@@ -54,4 +55,5 @@ export const api = {
   post: <T>(path: string, body: unknown = {}) => request<T>('POST', CT + path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', CT + path, body),
   del: <T>(path: string) => request<T>('DELETE', CT + path),
+  upload: <T>(path: string, form: FormData) => request<T>('POST', CT + path, form),
 };

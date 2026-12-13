@@ -32,6 +32,7 @@ const NAV: NavItem[] = [
   { href: '/registered-devices', label: 'Devices', icon: 'cpu', role: 'SUPER_ADMIN' },
   { href: '/devices', label: 'Device logs', icon: 'activity', perm: 'DEVICE_VIEW' },
   { href: '/settings/hardware', label: 'Hardware test', icon: 'cpu', role: 'SUPER_ADMIN' },
+  { href: '/firmware', label: 'Firmware', icon: 'download', role: 'SUPER_ADMIN' },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
