@@ -14,7 +14,7 @@ import { CHANNEL_META } from '@/lib/channels';
 import { dateTime } from '@/lib/format';
 import type { MpesaEnvironment, ShortcodeType } from '@/lib/types';
 import { Icon } from './Icon';
-import { Confirm } from './overlays';
+import { Confirm, useConfirm } from './overlays';
 import { CopyField, SecretInput } from './MpesaPanels';
 
 const normRef = (s: string) => s.replace(/[^a-z0-9]/gi, '').toLowerCase();
@@ -101,6 +101,7 @@ export function ShortcodeCard({ companyId, credId, onDone }: { companyId: string
   const [test, setTest] = useState<{ ok: boolean; message: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [ask, confirmEl] = useConfirm();
 
   // resync when the stored credential / its links change and the card is closed
   const sig = `${c?.updatedAt}-${c?.branchIds.join(',')}-${companyTables.filter((b) => c && b.mpesaCredentialId === c.id).map((b) => b.id + b.accountRef).join(',')}`;
@@ -188,8 +189,8 @@ export function ShortcodeCard({ companyId, credId, onDone }: { companyId: string
       setBusy(null);
     }
   };
-  const cancel = () => {
-    if (dirty && !window.confirm('Discard unsaved changes?')) return;
+  const cancel = async () => {
+    if (dirty && !(await ask({ title: 'Discard changes', body: 'You have unsaved changes to this Paybill / Till. Discard them?', confirmLabel: 'Discard', danger: true }))) return;
     setError(null);
     if (c) {
       setForm(fromStored());
@@ -250,6 +251,7 @@ export function ShortcodeCard({ companyId, credId, onDone }: { companyId: string
   // ---------- editor ----------
   return (
     <article className="sc-card sc-open" style={{ ['--chan' as string]: m.color, ['--chan-bg' as string]: m.bg }} id={`sc-${uid}`}>
+      {confirmEl}
       <div className="sc-head">
         <span className="chan-logo"><Icon name="phone" size={18} /></span>
         <div className="sc-title">

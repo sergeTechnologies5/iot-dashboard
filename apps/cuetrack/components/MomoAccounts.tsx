@@ -12,7 +12,7 @@ import { CHANNEL_META } from '@/lib/channels';
 import { dateTime } from '@/lib/format';
 import type { MomoChannel, MomoCredential, MpesaEnvironment } from '@/lib/types';
 import { Icon } from './Icon';
-import { Confirm } from './overlays';
+import { Confirm, useConfirm } from './overlays';
 import { CopyField, SecretInput } from './MpesaPanels';
 import { BranchMulti } from './ShortcodeCard';
 
@@ -97,6 +97,7 @@ function MomoCard({ companyId, channel, cred, others, onSaved, onDeleted, onCanc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig, open]);
 
+  const [ask, confirmEl] = useConfirm();
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
   const dirty = JSON.stringify(form) !== JSON.stringify(fromStored());
   const pool = companyTables.filter((b) => form.branchIds.includes(b.branchId));
@@ -170,8 +171,8 @@ function MomoCard({ companyId, channel, cred, others, onSaved, onDeleted, onCanc
     }
   };
 
-  const cancel = () => {
-    if (dirty && !window.confirm('Discard unsaved changes?')) return;
+  const cancel = async () => {
+    if (dirty && !(await ask({ title: 'Discard changes', body: 'You have unsaved changes to this account. Discard them?', confirmLabel: 'Discard', danger: true }))) return;
     setError(null);
     if (cred) { setForm(fromStored()); setOpen(false); } else onCancel?.();
   };
@@ -207,6 +208,7 @@ function MomoCard({ companyId, channel, cred, others, onSaved, onDeleted, onCanc
   // ---------- editor ----------
   return (
     <article className={`sc-card sc-open momo-card momo-${channel.toLowerCase()}`} style={style} id={`momo-${uid}`}>
+      {confirmEl}
       <div className="sc-head">
         <span className="momo-mark">{isMtn ? 'MTN' : 'airtel'}</span>
         <div className="sc-title">

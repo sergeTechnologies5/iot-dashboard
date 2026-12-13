@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { InviteCredentials } from '@/context/Store';
 import type { Role, User } from '@/lib/types';
 import { ROLE_LABEL } from '@/lib/types';
-import { Modal } from './overlays';
+import { Modal, useConfirm } from './overlays';
 import { CredentialsModal } from './CredentialsModal';
 
 /**
@@ -31,6 +31,7 @@ export function EditUserDialog({
   const [role, setRole] = useState<Role>(target.role);
   const [busy, setBusy] = useState(false);
   const [creds, setCreds] = useState<InviteCredentials | null>(null);
+  const [ask, confirmEl] = useConfirm();
 
   if (creds) return <CredentialsModal creds={creds} onClose={onClose} />;
 
@@ -46,7 +47,7 @@ export function EditUserDialog({
   };
 
   const reset = async () => {
-    if (!onResetPassword || !confirm(`Issue a new temporary password for ${target.name}? Their current password stops working.`)) return;
+    if (!onResetPassword || !(await ask({ title: 'Reset password', body: <>Issue a new temporary password for <b>{target.name}</b>? Their current password stops working.</>, confirmLabel: 'Reset password', danger: true }))) return;
     setBusy(true);
     const res = await onResetPassword();
     setBusy(false);
@@ -59,6 +60,7 @@ export function EditUserDialog({
       onClose={onClose}
       footer={
         <>
+          {confirmEl}
           {onResetPassword && !self && (
             <button className="btn btn-ghost" onClick={reset} disabled={busy} id="reset-password" style={{ marginRight: 'auto' }}>
               Reset password
