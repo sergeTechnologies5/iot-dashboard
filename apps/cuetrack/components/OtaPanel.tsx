@@ -56,9 +56,16 @@ export function OtaPanel() {
     try { await fn(); if (ok) setMsg(ok); await loadJobs(); } catch (e) { setMsg((e as Error).message); }
     setBusy(null);
   };
-  const update = (id: string, name: string) => {
+  const NOTE = <>The controller downloads only the changed files, then reboots. It refuses while a game is in progress or the table is locked.</>;
+  const update = async (id: string, name: string) => {
     const v = pick[id] ?? versions[0];
-    if (v) run(`t-${id}`, () => api.post(`/billiards/${id}/ota`, { version: v }), `Updating ${name} to ${v}…`);
+    const t = tables.find((b) => b.id === id);
+    if (!v || !(await ask({
+      title: 'Update firmware',
+      body: <>Update <b>{name}</b>{t?.deviceId ? <> (<span className="mono">{t.deviceId}</span>)</> : null} from <b className="mono">{t?.firmware || '?'}</b> to <b className="mono">{v}</b>?<br />{NOTE}</>,
+      confirmLabel: 'Update firmware',
+    }))) return;
+    run(`t-${id}`, () => api.post(`/billiards/${id}/ota`, { version: v }), `Updating ${name} to ${v}…`);
   };
   const pushAll = async () => {
     if (!all || !(await ask({
@@ -71,9 +78,24 @@ export function OtaPanel() {
       setMsg(`Started ${r.length} update${r.length === 1 ? '' : 's'}.`);
     });
   };
-  const updateDevice = () => {
+  const updateDevice = async () => {
     const v = devVer || versions[0];
-    if (dev && v) run('dev', () => api.post(`/devices/${encodeURIComponent(dev)}/ota`, { version: v }), `Updating ${dev} to ${v}…`);
+    const d = devs.find((x) => x.deviceId === dev);
+    if (!dev || !v || !(await ask({
+      title: 'Update firmware',
+      body: <>Update <b className="mono">{dev}</b>{d?.billiardName ? <> ({d.billiardName})</> : <> (unlinked)</>} from <b className="mono">{d?.firmware || '?'}</b> to <b className="mono">{v}</b>?<br />{NOTE}</>,
+      confirmLabel: 'Update firmware',
+    }))) return;
+    run('dev', () => api.post(`/devices/${encodeURIComponent(dev)}/ota`, { version: v }), `Updating ${dev} to ${v}…`);
+  };
+  const cancelJob = async (j: Job) => {
+    if (!(await ask({
+      title: 'Cancel update',
+      body: <>Cancel job <b className="mono">#{j.id}</b> ({j.billiardName ?? j.deviceId} → <span className="mono">{j.version}</span>)?<br />The controller deletes the partial download and keeps its current firmware.{j.state === 'INSTALLING' ? <> It may already be installing; in that case it finishes anyway.</> : null}</>,
+      confirmLabel: 'Cancel update',
+      danger: true,
+    }))) return;
+    run(`c-${j.id}`, () => api.post(`/ota/jobs/${j.id}/cancel`));
   };
   const devBusy = (id: string) => jobs.some((j) => j.deviceId === id && ACTIVE.includes(j.state));
   const activeFor = (id: string) => jobs.find((j) => String(j.billiardId) === id && ACTIVE.includes(j.state));
@@ -161,7 +183,7 @@ export function OtaPanel() {
                 <td className={j.error ? 'bad' : 'faint'}>{j.error ?? '—'}</td>
                 <td className="faint">{j.updatedAt ? new Date(j.updatedAt).toLocaleTimeString() : '—'}</td>
                 <td>{ACTIVE.includes(j.state) && (
-                  <button id={`ota-cancel-${j.id}`} className="btn sm" disabled={busy === `c-${j.id}`} onClick={() => run(`c-${j.id}`, () => api.post(`/ota/jobs/${j.id}/cancel`))}>
+                  <button id={`ota-cancel-${j.id}`} className="btn sm" disabled={busy === `c-${j.id}`} onClick={() => cancelJob(j)}>
                     <Icon name="x" size={13} /> Cancel
                   </button>
                 )}</td>
