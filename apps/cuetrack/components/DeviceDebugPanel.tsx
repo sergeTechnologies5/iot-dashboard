@@ -30,6 +30,7 @@ const TYPES: Record<string, { label: string; tone: string }> = {
   LINKED: { label: 'Link change', tone: 'info' },
   MESSAGE: { label: 'Message', tone: 'mute' },
   COMMAND: { label: 'Command', tone: 'info' },
+  REGISTERED: { label: 'Registered', tone: 'info' },
   LOG_FATAL: { label: 'Crash', tone: 'bad' },
   LOG_ERROR: { label: 'Error', tone: 'bad' },
   LOG_WARN: { label: 'Warning', tone: 'warn' },

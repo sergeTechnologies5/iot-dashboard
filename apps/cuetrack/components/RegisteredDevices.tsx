@@ -1,0 +1,111 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { api, DATA_SOURCE } from '@/lib/api';
+import { useStore } from '@/context/Store';
+import { Icon } from '@/components/Icon';
+
+type Dev = {
+  deviceId: string; firmware: string | null; ip: string | null; mac: string | null; rssi: number | null;
+  registeredAt: number; lastSeen: number | null; registerCount: number;
+  billiardId: string | null; billiardName: string | null; companyName: string | null;
+};
+
+const ago = (t: number | null, now: number) => {
+  if (!t) return '—';
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
+};
+
+/** Super Admin: boards that registered themselves; assign each to a table. */
+export function RegisteredDevices() {
+  const { billiards, linkDevice, now } = useStore();
+  const [devs, setDevs] = useState<Dev[]>([]);
+  const [pick, setPick] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (DATA_SOURCE === 'local') return;
+    try { setDevs(await api.get<Dev[]>('/devices')); } catch (e) { setMsg((e as Error).message); }
+  }, []);
+  useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [load]);
+
+  const freeTables = billiards.filter((b) => !b.deviceId);
+  const assign = async (d: Dev) => {
+    const bid = pick[d.deviceId];
+    if (!bid) return;
+    setBusy(d.deviceId); setMsg(null);
+    if (await linkDevice(bid, d.deviceId, setMsg)) { setMsg(`${d.deviceId} assigned.`); await load(); }
+    setBusy(null);
+  };
+  const unassign = async (d: Dev) => {
+    if (!d.billiardId || !confirm(`Unlink ${d.deviceId} from ${d.billiardName}?`)) return;
+    setBusy(d.deviceId);
+    if (await linkDevice(d.billiardId, '', setMsg)) await load();
+    setBusy(null);
+  };
+  const act = async (d: Dev, kind: 'forget' | 'reregister') => {
+    if (kind === 'forget' && !confirm(`Remove ${d.deviceId} from the registry?`)) return;
+    setBusy(d.deviceId); setMsg(null);
+    try {
+      if (kind === 'forget') await api.del(`/devices/${d.deviceId}`);
+      else { await api.post(`/devices/${d.deviceId}/reregister`); setMsg(`Asked ${d.deviceId} to register again.`); }
+      await load();
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy(null);
+  };
+
+  const unassigned = devs.filter((d) => !d.billiardId).length;
+
+  return (
+    <section className="card card-pad dbg" id="registered-devices">
+      <div className="dbg-log-head">
+        <div className="dbg-label">Registered controllers <span className="faint">({devs.length}{unassigned ? ` · ${unassigned} waiting for a table` : ''})</span></div>
+        <button className="btn sm" id="regdev-refresh" onClick={load}><Icon name="undo" size={13} /> Refresh</button>
+      </div>
+      {unassigned > 0 && <div className="dbg-verdict warn"><Icon name="bolt" size={14} /> New controller{unassigned > 1 ? 's' : ''} registered. Assign {unassigned > 1 ? 'them' : 'it'} to a table to start taking payments.</div>}
+      {msg && <div className="faint">{msg}</div>}
+      <div className="dbg-table-wrap">
+        <table className="dbg-table">
+          <thead><tr><th>Device id</th><th>Firmware</th><th>Network</th><th>Registered</th><th>Last seen</th><th>Table</th><th /></tr></thead>
+          <tbody>
+            {devs.length === 0 && <tr><td colSpan={7} className="faint dbg-empty">No controller has registered yet. Power on a board with firmware v2.4+.</td></tr>}
+            {devs.map((d) => {
+              const online = d.lastSeen != null && now - d.lastSeen < 120_000;
+              return (
+                <tr key={d.deviceId} className={d.billiardId ? '' : 'sel'} style={{ cursor: 'default' }}>
+                  <td><span className={`pres-dot ${online ? 'online' : 'offline'}`} style={{ width: 8, height: 8, display: 'inline-block', marginRight: 6 }} /><b className="mono">{d.deviceId}</b>{d.registerCount > 1 && <div className="faint">registered {d.registerCount}×</div>}</td>
+                  <td className="mono">{d.firmware ?? '—'}</td>
+                  <td className="mono">{d.ip ?? '—'}{d.rssi != null && <div className="faint">{d.rssi} dBm</div>}</td>
+                  <td className="faint">{new Date(d.registeredAt).toLocaleString()}</td>
+                  <td className="faint">{ago(d.lastSeen, now)}</td>
+                  <td>
+                    {d.billiardId ? (
+                      <><b>{d.billiardName}</b>{d.companyName && <div className="faint">{d.companyName}</div>}</>
+                    ) : (
+                      <div className="dbg-actions">
+                        <select className="input sm" id={`regdev-pick-${d.deviceId}`} value={pick[d.deviceId] ?? ''} onChange={(e) => setPick({ ...pick, [d.deviceId]: e.target.value })}>
+                          <option value="">Choose table…</option>
+                          {freeTables.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                        </select>
+                        <button className="btn sm primary" id={`regdev-assign-${d.deviceId}`} disabled={!pick[d.deviceId] || busy === d.deviceId} onClick={() => assign(d)}>Assign</button>
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <div className="dbg-actions">
+                      {d.billiardId && <button className="btn sm" disabled={busy === d.deviceId} onClick={() => unassign(d)} title="Unlink from table">Unlink</button>}
+                      <button className="btn sm" disabled={busy === d.deviceId} onClick={() => act(d, 'reregister')} title="Board clears its flag and registers again">Re-register</button>
+                      {!d.billiardId && <button className="btn sm danger" disabled={busy === d.deviceId} onClick={() => act(d, 'forget')}><Icon name="trash" size={13} /></button>}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

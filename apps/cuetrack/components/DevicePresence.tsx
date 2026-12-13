@@ -4,7 +4,8 @@
  * Real-time controller presence: live dot, ticking "last seen", Ping and device link.
  * Thresholds mirror the backend: heartbeat 15 s, "late" after 20 s, offline after 45 s.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { api, DATA_SOURCE } from '@/lib/api';
 import { useStore } from '@/context/Store';
 import type { Billiard, PingResult } from '@/lib/types';
 import { Icon } from './Icon';
@@ -75,6 +76,14 @@ export function ConnectionPanel({ b }: { b: Billiard }) {
   const p = presenceOf(b, now);
   const canLink = user?.role === 'SUPER_ADMIN' || (user?.role === 'COMPANY_SUPER_ADMIN' && can('PAYMENT_CONFIG'));
   const linked = !!b.deviceId;
+  const [registered, setRegistered] = useState<{ deviceId: string; firmware: string | null; ip: string | null; online: boolean }[]>([]);
+  useEffect(() => {
+    if (!editing || DATA_SOURCE === 'local') return;
+    // registered boards not yet on a table (Super Admin list; others just type the id)
+    api.get<{ deviceId: string; firmware: string | null; ip: string | null; lastSeen: number | null; billiardId: string | null }[]>('/devices')
+      .then((ds) => setRegistered(ds.filter((d) => !d.billiardId).map((d) => ({ ...d, online: !!d.lastSeen && Date.now() - d.lastSeen < 120_000 }))))
+      .catch(() => setRegistered([]));
+  }, [editing]);
 
   const ping = async () => {
     setPinging(true);
@@ -123,9 +132,13 @@ export function ConnectionPanel({ b }: { b: Billiard }) {
         <dd>
           {editing ? (
             <span className="conn-link">
-              <input id={`dev-id-${b.id}`} className="input mono" placeholder="e.g. esp8266-1" value={devId} onChange={(e) => setDevId(e.target.value)} autoFocus />
+              <input id={`dev-id-${b.id}`} className="input mono" list={`dev-reg-${b.id}`} placeholder={registered.length ? 'Pick a registered controller' : 'e.g. ct-a4cf12b3c4d8'} value={devId} onChange={(e) => setDevId(e.target.value)} autoFocus />
+              <datalist id={`dev-reg-${b.id}`}>
+                {registered.map((d) => <option key={d.deviceId} value={d.deviceId}>{`${d.firmware ?? ''} ${d.ip ?? ''} · ${d.online ? 'online' : 'offline'}`}</option>)}
+              </datalist>
               <button className="btn btn-brass btn-sm" id={`dev-save-${b.id}`} onClick={saveLink}>Save</button>
               <button className="btn btn-ghost btn-sm" onClick={() => { setEditing(false); setDevId(b.deviceId ?? ''); setErr(null); }}>Cancel</button>
+              {registered.length > 0 && <span className="faint" style={{ fontSize: 12, width: '100%' }}>{registered.length} registered controller{registered.length > 1 ? 's' : ''} waiting for a table</span>}
             </span>
           ) : (
             <span className="conn-link">

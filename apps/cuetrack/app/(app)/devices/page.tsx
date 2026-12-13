@@ -6,6 +6,7 @@ import { api, DATA_SOURCE } from '@/lib/api';
 import { useStore } from '@/context/Store';
 import { Icon } from '@/components/Icon';
 import { DeviceDebugPanel } from '@/components/DeviceDebugPanel';
+import { RegisteredDevices } from '@/components/RegisteredDevices';
 
 type Health = {
   billiardId: string; billiardName: string; companyName: string | null; deviceId: string | null; firmware: string | null;
@@ -19,7 +20,7 @@ const TONE: Record<string, [string, string]> = {
   CONNECTED: ['Connected', 'ok'], BACK_ONLINE: ['Back online', 'ok'], LWT_DISCONNECT: ['Dropped (broker)', 'bad'],
   HEARTBEAT_TIMEOUT: ['Heartbeat timeout', 'bad'], DIAG: ['Diagnostics', 'info'], HEARTBEAT: ['Heartbeat', 'mute'],
   PING_OK: ['Ping OK', 'ok'], PING_FAIL: ['Ping failed', 'warn'], ACK: ['Release ACK', 'info'], END: ['Game end', 'info'],
-  LINKED: ['Link change', 'info'], MESSAGE: ['Message', 'mute'], COMMAND: ['Command', 'info'],
+  LINKED: ['Link change', 'info'], REGISTERED: ['Registered', 'info'], MESSAGE: ['Message', 'mute'], COMMAND: ['Command', 'info'],
   LOG_FATAL: ['Crash', 'bad'], LOG_ERROR: ['Error', 'bad'], LOG_WARN: ['Warning', 'warn'], LOG_INFO: ['Info', 'mute'], LOG_DEBUG: ['Debug', 'mute'],
 };
 const dur = (ms: number) => {
@@ -31,7 +32,7 @@ const dur = (ms: number) => {
 const time = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 export default function DeviceLogsPage() {
-  const { billiards, now, companyFilter } = useStore();
+  const { billiards, now, companyFilter, user } = useStore();
   const co = companyFilter && companyFilter !== 'ALL' ? `&companyId=${companyFilter}` : '';
   const [hours, setHours] = useState(24);
   const [type, setType] = useState('');
@@ -98,6 +99,8 @@ export default function DeviceLogsPage() {
         <div className="dbg-kpi"><span>Disconnects</span><b className={totals.drops ? 'bad' : 'ok'}>{totals.drops}</b><i>all tables · {RANGES.find((r) => r.h === hours)?.l}</i></div>
         <div className="dbg-kpi"><span>Unstable</span><b className={totals.unstable ? 'warn' : 'ok'}>{totals.unstable}</b><i>≥3 drops or &lt;98% up</i></div>
       </div>
+
+      {user?.role === 'SUPER_ADMIN' && <RegisteredDevices />}
 
       <section className="card card-pad dbg">
         <div className="dbg-label">Hardware health <span className="faint">· worst first · click a row to debug</span></div>
