@@ -1,0 +1,7 @@
+*.mpy
+.venv/
+qr.bin
+build/
+
+__pycache__/
+st**/
