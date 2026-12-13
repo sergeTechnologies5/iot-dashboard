@@ -20,6 +20,7 @@ import { FreeGameModal, GamesTab, LedgerTab } from '@/components/GamesPanels';
 import { CreditDots, QrGlyph } from '@/components/BilliardCard';
 import { ConnectionPanel, LastSeen, PresenceDot } from '@/components/DevicePresence';
 import { ServoCalibrationPanel } from '@/components/ServoCalibrationPanel';
+import { DeviceDebugPanel } from '@/components/DeviceDebugPanel';
 
 type Tab = 'overview' | 'payments' | 'games' | 'ledger' | 'configuration' | 'device';
 const STATUS_COLOR = { IN_PLAY: 'var(--felt-2)', IDLE: 'var(--text-2)', OFFLINE: 'var(--danger)', LOCKED: 'var(--amber)' };
@@ -265,6 +266,7 @@ export default function BilliardDetail({ params }: { params: Promise<{ id: strin
           <ActivityFeed items={activity.filter((a) => a.billiardId === b.id && (a.kind === 'OFFLINE' || a.kind === 'ONLINE'))} title="Connection history" />
         </div>
       )}
+      {tab === 'device' && <DeviceDebugPanel b={b} />}
       {tab === 'device' && user?.role === 'SUPER_ADMIN' && (
         <ServoCalibrationPanel key={`servo-${b.id}-${b.servo?.restAngle}-${b.servo?.openAngle}-${b.servo?.holdMs}-${b.servo?.moveMs}-${b.servo?.speedDps}`} b={b} />
       )}
