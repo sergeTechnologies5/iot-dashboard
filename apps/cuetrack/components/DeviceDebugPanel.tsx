@@ -5,6 +5,7 @@ import { api, DATA_SOURCE } from '@/lib/api';
 import { useStore } from '@/context/Store';
 import { Icon } from '@/components/Icon';
 import { useConfirm } from '@/components/overlays';
+import { RssiChart } from '@/components/RssiChart';
 import type { Billiard } from '@/lib/types';
 
 type LogRow = { id: string; type: string; message: string | null; rssi: number | null; details: string | null; at: number };
@@ -182,21 +183,12 @@ export function DeviceDebugPanel({ b }: { b: Billiard }) {
           </div>
           <div className="dbg-axis"><span>{time(w0)}</span><span>now</span></div>
 
-          {stats.rssi.length > 1 && (() => {
-            const lo = Math.min(-95, ...stats.rssi.map((p) => p.rssi)), hi = Math.max(-40, ...stats.rssi.map((p) => p.rssi));
-            const pts = stats.rssi.map((p) => `${((p.at - w0) / (w1 - w0)) * 100},${((hi - p.rssi) / (hi - lo)) * 40}`).join(' ');
-            const weak = ((hi - -75) / (hi - lo)) * 40;
-            return (
-              <>
-                <div className="dbg-label">Wi-Fi signal (dBm)</div>
-                <svg className="dbg-rssi" viewBox="0 0 100 40" preserveAspectRatio="none">
-                  <rect x="0" y={weak} width="100" height={40 - weak} className="weak" />
-                  <polyline points={pts} vectorEffect="non-scaling-stroke" />
-                </svg>
-                <div className="dbg-axis"><span>{hi} dBm</span><span className="faint">shaded = weak (below -75)</span><span>{lo} dBm</span></div>
-              </>
-            );
-          })()}
+          {stats.rssi.length > 1 && (
+            <>
+              <div className="dbg-label">Wi-Fi signal (dBm)</div>
+              <RssiChart points={stats.rssi} from={w0} to={w1} />
+            </>
+          )}
 
           <div className="dbg-label">Latest device report {stats.lastHeartbeatAt && <span className="faint">· {time(stats.lastHeartbeatAt)}</span>}</div>
           <div className="dbg-diag">

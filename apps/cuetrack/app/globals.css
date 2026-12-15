@@ -880,3 +880,20 @@ tr.usage-row > td { padding: 0 !important; background: var(--surface); }
 .dbg-cmds { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); }
 .dbg-cmds .btn.danger { color: var(--danger); border-color: var(--danger-dim); }
 .dbg-cmds .btn.danger:hover { background: var(--danger-dim); }
+
+/* interactive Wi-Fi signal chart (RssiChart) */
+.rssi-chart { position: relative; }
+.rssi-plot { position: relative; cursor: crosshair; touch-action: pan-y; }
+.rssi-plot .dbg-rssi { display: block; transition: filter .2s; }
+.rssi-plot:hover .dbg-rssi { filter: drop-shadow(0 0 6px rgba(214, 175, 88, .25)); }
+.rssi-avg { stroke: var(--text-3, #8a9a92); stroke-width: 1; stroke-dasharray: 4 4; opacity: .6; }
+.rssi-cross { stroke: var(--text-2, #cfd8d3); stroke-width: 1; opacity: .5; }
+.rssi-dot { position: absolute; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, .35), 0 0 10px currentColor; pointer-events: none; animation: rssi-pop .15s ease-out; }
+.rssi-tip { position: absolute; top: -6px; transform: translate(12px, -100%); white-space: nowrap; pointer-events: none;
+  background: var(--surface-2, #16211c); border: 1px solid var(--border, rgba(255,255,255,.1)); border-radius: 8px;
+  padding: 6px 10px; font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); z-index: 5; animation: rssi-pop .15s ease-out; }
+.rssi-tip.left { transform: translate(calc(-100% - 12px), -100%); }
+@keyframes rssi-pop { from { opacity: 0; transform: translate(-50%, -50%) scale(.6); } }
+.rssi-tip { animation-name: rssi-fade; }
+@keyframes rssi-fade { from { opacity: 0; } }
